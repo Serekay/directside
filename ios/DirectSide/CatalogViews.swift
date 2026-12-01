@@ -80,7 +80,7 @@ struct CatalogInstallAction:View {
     var body:some View {
         Menu {
             Button {if let installed=engine.installed(app),!installed.cachedIPA.isEmpty,!engine.hasUpdate(app) {engine.refresh(installed,peer:connection.peer,port:connection.port)}else{Task{await engine.install(app,source:source,peer:connection.peer,port:connection.port)}}} label:{Label(L("Auf diesem Gerät"),systemImage:"iphone")}
-            Button {if LiveContainerBridge.available {LiveContainerBridge.importApp(app,source:source,engine:engine)}else{showContainerSetup=true}} label:{Label(L(engine.hasContainerUpdate(app) ? "In LiveContainer aktualisieren":"In LiveContainer"),systemImage:"square.stack.3d.up")}
+            Button {if engine.liveContainerInstalled {LiveContainerBridge.importApp(app,source:source,engine:engine)}else{showContainerSetup=true}} label:{Label(L(engine.hasContainerUpdate(app) ? "In LiveContainer aktualisieren":"In LiveContainer"),systemImage:"square.stack.3d.up")}
         }label:{
             if let installed=engine.installed(app),!installed.cachedIPA.isEmpty,!engine.hasUpdate(app),!engine.hasContainerUpdate(app) {SignatureLabel(expiresAt:installed.expiresAt)}
             else {Text(L(engine.hasUpdate(app) || engine.hasContainerUpdate(app) ? "Update":"Laden")).font(.caption.bold()).padding(.horizontal,15).padding(.vertical,9).background(Style.accent.opacity(0.12),in:Capsule())}

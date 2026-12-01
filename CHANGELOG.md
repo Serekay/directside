@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.10 (25) - 2026-12-01
+
+- Offer LiveContainer as an installation destination for imported IPA files with a secure iOS file handoff.
+- Recognize LiveContainer from the installed-app inventory and complete the introduction after certificate handoff.
+- Remove externally deleted apps from My Apps after a successful device refresh, including removed LiveContainer guests in partial inventories.
+
 ## 0.1.9 (24) - 2026-11-07
 
 - Replace stale LiveContainer versions after a partial inventory read and identify installations independently of their version.

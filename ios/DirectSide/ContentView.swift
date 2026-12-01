@@ -88,11 +88,7 @@ struct ContentView:View {
             Form {Text(L("Den von iOS angezeigten Pairing-Code eingeben."));TextField(L("Pairing-Code"),text:$code).keyboardType(.numberPad).textContentType(.oneTimeCode);Button(L("Bestätigen")){engine.submitPairingCode(code);code="";sheet=nil};Button(L("Abbrechen"),role:.cancel){engine.submitPairingCode("");sheet=nil}}.navigationTitle(L("Gerät koppeln"))
         case .ipa:
             if let app=engine.importedIPA {
-                Form {
-                    Section {Label(L(app.name),systemImage:"app.fill").font(.headline);Text(L(app.version ?? ""));Text(L(app.bundleID)).font(.caption).textSelection(.enabled)}
-                    Button(L("Signieren und installieren")){engine.installImportedIPA(peer:connection.peer,port:connection.port);sheet=nil}.disabled(!engine.canSign || !engine.pairingReady || engine.busy)
-                    Button(L("Abbrechen"),role:.cancel){engine.cancelIPAImport();sheet=nil}
-                }.navigationTitle(L("IPA installieren"))
+                ImportedIPAInstallView(app:app,connection:connection,close:{sheet=nil})
             }
         case .add:
             Form {

@@ -41,30 +41,31 @@ pub(crate) async fn read(afc:&mut AfcClient,host:&str)->Result<Value,Report> {
     let base="/Documents/Applications";
     let entries=afc.list_dir(base).await?;
     if entries.len()>514 {bail!("Too many LiveContainer applications to inspect.");}
-    let mut apps=BTreeMap::new();let mut unreadable=0;
+    let mut apps=BTreeMap::new();let mut unreadable=0;let mut retained=Vec::new();
     for name in entries.into_iter().filter(|n|n!="." && n!="..") {
         if !component(&name) {unreadable+=1;continue}
         if !name.ends_with(".app") {continue}
         let path=format!("{base}/{name}");
-        let stat=match afc.get_file_info(&path).await {Ok(stat)=>stat,Err(_)=>{unreadable+=1;continue}};
+        let stat=match afc.get_file_info(&path).await {Ok(stat)=>stat,Err(_)=>{retained.push(name.clone());unreadable+=1;continue}};
         if stat.st_ifmt=="S_IFLNK" {unreadable+=1;continue}
         if stat.st_ifmt!="S_IFDIR" {continue}
         let meta_path=format!("{path}/LCAppInfo.plist");
         let metadata=match afc.get_file_info(&meta_path).await {
-            Ok(_)=>match dictionary(afc,&meta_path).await {Ok(meta)=>meta,Err(_)=>{unreadable+=1;continue}},
+            Ok(_)=>match dictionary(afc,&meta_path).await {Ok(meta)=>meta,Err(_)=>{retained.push(name.clone());unreadable+=1;continue}},
             Err(idevice::IdeviceError::Afc(idevice::afc::errors::AfcError::ObjectNotFound))=>plist::Dictionary::new(),
-            Err(_)=>{unreadable+=1;continue}
+            Err(_)=>{retained.push(name.clone());unreadable+=1;continue}
         };
         if hidden(&metadata) {continue}
-        let info=match dictionary(afc,&format!("{path}/Info.plist")).await {Ok(info)=>info,Err(_)=>{unreadable+=1;continue}};
+        let info=match dictionary(afc,&format!("{path}/Info.plist")).await {Ok(info)=>info,Err(_)=>{retained.push(name.clone());unreadable+=1;continue}};
         if hidden(&info) {continue}
+        retained.push(name.clone());
         if let Some(mut app)=record(host,&info,&metadata) {
             app["installationID"]=json!(name);
             let key=name;
             apps.insert(key,app);
         } else {unreadable+=1;}
     }
-    Ok(json!({"hostID":host,"state":if unreadable==0 {"ready"}else{"partial"},"apps":apps.into_values().collect::<Vec<_>>()}))
+    Ok(json!({"hostID":host,"state":if unreadable==0 {"ready"}else{"partial"},"apps":apps.into_values().collect::<Vec<_>>(),"retainedInstallationIDs":retained}))
 }
 
 #[cfg(test)]

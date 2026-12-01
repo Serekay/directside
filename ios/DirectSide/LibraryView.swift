@@ -56,7 +56,7 @@ struct LibraryView:View {
                     .swipeActions(edge:.trailing,allowsFullSwipe:false){deleteButton(app)}.contextMenu{deleteButton(app)}
                 }
             } header:{HStack{Text(L("Installiert"));Spacer();if let slots=engine.slotsUsed {Text(L("\(slots) Entwickler-Apps"))}}}
-            if LiveContainerBridge.available || !engine.containerGuests.isEmpty || engine.readingContainer {Section {
+            if engine.liveContainerInstalled || !engine.containerGuests.isEmpty || engine.readingContainer {Section {
                 ForEach(engine.containerGuests) {guest in LiveContainerGuestRow(guest:guest)}
                 if engine.containerGuests.isEmpty {
                     Text(L(engine.readingContainer ? "LiveContainer-Versionen lesen …":"Noch keine LiveContainer-Versionen gelesen.")).font(.subheadline).foregroundStyle(.secondary)

@@ -15,6 +15,7 @@ struct LiveContainerHostInventory:Decodable {
     var hostID:String
     var state:String
     var apps:[LiveContainerGuest]
+    var retainedInstallationIDs:[String]?
 }
 struct LiveContainerGuestUpdate:Identifiable {
     var app:CatalogApp
@@ -29,6 +30,10 @@ enum LiveContainerInventory {
         var result:[LiveContainerGuest]=[]
         for host in hosts {
             var saved:[LiveContainerGuest]=host.state=="ready" ? []:previous.filter{$0.hostID==host.hostID}
+            if host.state=="partial",let retained=host.retainedInstallationIDs {
+                let names=Set(retained)
+                saved.removeAll {app in app.installationID.map{!names.contains($0)} ?? false}
+            }
             if ["ready","partial"].contains(host.state) {
                 for var app in host.apps where app.hostID==host.hostID {
                     app.readAt=now

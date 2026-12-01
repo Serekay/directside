@@ -85,6 +85,9 @@ import CryptoKit
     }
     @Published var developerApps:[String]=[]
     @Published var deviceApps:[DeviceApp]=[]
+    @Published private(set) var nativeInventoryLoaded=false
+    @Published var liveContainerHandoffSucceeded=false
+    var liveContainerInstalled:Bool {InstalledAppInventory.hasLiveContainer(apps:deviceApps,managed:managed,verified:nativeInventoryLoaded,urlAvailable:LiveContainerBridge.available)}
     @Published var signingCertificates:[SigningCertificate]=[]
     @Published var certificatesLoaded=false
     @Published var certificateTeam=""
@@ -104,6 +107,7 @@ import CryptoKit
     func submitPairingCode(_ code:String) {needsPairingCode=false;send(["code":code])}
     func configureLiveContainer(openWhenReady:Bool=true) {
         guard !busy,canSign else {return}
+        liveContainerHandoffSucceeded=false
         openLiveContainerAfterExport=openWhenReady
         busy=true;error=nil;message="Zertifikat vorbereiten …"
         send(["command":"export_livecontainer","path":Paths.support.appendingPathComponent("livecontainer-transfer.json").path,"signing_mode":signingMode])
@@ -181,18 +185,7 @@ import CryptoKit
         busy=true;error=nil
         send(["command":"revoke_certificate","serial":certificate.serial,"team_id":certificateTeam,"confirmed":true])
     }
-    func deviceApp(for app:ManagedApp)->DeviceApp? {
-        if let id=app.installedBundleID {return deviceApps.first{$0.id==id} ?? DeviceApp(id:id,name:app.name,developer:true)}
-        let team=signingMode=="imported" ? importedIdentity?.team_id ?? "":certificateTeam
-        let candidates=deviceApps.filter {device in
-            guard device.developer else {return false}
-            if device.id==app.id || (!team.isEmpty && device.id==app.id+"."+team) {return true}
-            guard device.name==app.name,device.id.hasPrefix(app.id+".") else {return false}
-            let suffix=device.id.dropFirst(app.id.count+1)
-            return suffix.utf8.count==10 && suffix.utf8.allSatisfy{(48...57).contains($0) || (65...90).contains($0)}
-        }
-        return candidates.count==1 ? candidates.first:nil
-    }
+    func deviceApp(for app:ManagedApp)->DeviceApp? {InstalledAppInventory.device(for:app,in:deviceApps)}
     func removeDeviceApp(_ app:DeviceApp,peer:String,port:Int) {
         guard !busy,pairingReady,port>0,app.developer,deviceApps.contains(where:{$0.id==app.id && $0.developer}) || managed.contains(where:{$0.installedBundleID==app.id}) else {return}
         busy=true;error=nil;removalConnection=(peer,port)
@@ -402,15 +395,12 @@ import CryptoKit
                 for icon in event["icons"] as? [[String:String]] ?? [] {if let id=icon["id"],let raw=icon["png"],let data=Data(base64Encoded:raw),data.count<=1_048_576 {deviceIcons[id]=data}}
             case "local_apps":
                 inspecting=false;lastInspection=Date()
-                if let bytes=try? JSONSerialization.data(withJSONObject:event["apps"] ?? []),let apps=try? JSONDecoder().decode([DeviceApp].self,from:bytes) {deviceApps=apps.filter{$0.developer}.sorted{($0.developer ? "0":"1")+$0.name.lowercased()<($1.developer ? "0":"1")+$1.name.lowercased()}}
-                for index in managed.indices {
-                    if let device=deviceApp(for:managed[index]) {
-                        managed[index].installedBundleID=device.id
-                        if let version=device.version {managed[index].version=version}
-                        if let build=device.buildVersion {managed[index].buildVersion=build}
-                    }
+                if let payload=event["apps"],let bytes=try? JSONSerialization.data(withJSONObject:payload),let apps=try? JSONDecoder().decode([DeviceApp].self,from:bytes) {
+                    deviceApps=apps.filter{$0.developer}.sorted{$0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending}
+                    nativeInventoryLoaded=true
+                    managed=InstalledAppInventory.reconcile(managed,with:deviceApps)
+                    save(managed,"apps.json")
                 }
-                save(managed,"apps.json")
                 if let (peer,port)=inspectionConnection {
                     if !readingContainer {readingContainer=true;containerReadError=nil;send(["command":"inspect_livecontainer_local","peer":peer,"port":port,"pairing_path":Paths.pairing.path,"generation":containerGeneration])}
                     let ids=deviceApps.map(\.id).filter{deviceIcons[$0]==nil}
@@ -459,6 +449,9 @@ import CryptoKit
                 if var app=pendingApp {
                     app.installedAt=Date()
                     app.installedBundleID=event["installed_bundle_id"] as? String ?? app.installedBundleID
+                    let installedID=app.installedBundleID ?? app.id
+                    deviceApps.removeAll{$0.id==installedID}
+                    deviceApps.append(DeviceApp(id:installedID,name:app.name,developer:true,version:app.version,buildVersion:app.buildVersion))
                     if let seconds=event["expires_at"] as? Double { app.expiresAt=Date(timeIntervalSince1970:seconds) }
                     if let raw=event["expires_at"] as? String {app.expiresAt=ISO8601DateFormatter().date(from:raw)}
                     if app.id=="com.directside.app" {selfExpiration=app.expiresAt}

@@ -191,3 +191,33 @@ check(LiveContainerInventory.verifiedIDs(in:[copyRead])==Set([updatedCopy.id]),"
 var buildUnknown=installed;buildUnknown.version="1.0";buildUnknown.buildVersion=nil
 check(!CatalogUpdates.isNewer(candidate,than:buildUnknown),"An unknown installed build is not evidence of an available update")
 print("Partial update replacement, duplicate installations and unknown build regressions: passed")
+
+let tracked=ManagedApp(id:"example.app",name:"Example",cachedIPA:"saved.ipa",installedAt:reminderNow,version:"1.0",installedBundleID:"example.app.TESTTEAM01")
+check(InstalledAppInventory.device(for:tracked,in:[])==nil,"Never fabricate an installed device app from a saved signing record")
+check(InstalledAppInventory.reconcile([tracked],with:[]).isEmpty,"A verified empty device snapshot removes an externally deleted app")
+let actualTracked=DeviceApp(id:"example.app.TESTTEAM01",name:"Example",developer:true,version:"1.1",buildVersion:"11")
+let reconciledTracked=InstalledAppInventory.reconcile([tracked],with:[actualTracked])
+check(reconciledTracked.count==1 && reconciledTracked[0].version=="1.1","Preserve an installed app and refresh its actual version")
+let installedLC=DeviceApp(id:"com.kdt.livecontainer.TESTTEAM01",name:"LiveContainer",developer:true)
+check(InstalledAppInventory.hasLiveContainer(apps:[installedLC],managed:[],verified:true,urlAvailable:false),"Recognize installed LiveContainer even if iOS URL availability is stale")
+check(!InstalledAppInventory.hasLiveContainer(apps:[],managed:[],verified:true,urlAvailable:true),"A verified removed LiveContainer overrides stale URL availability")
+print("Externally removed apps and LiveContainer installation detection regressions: passed")
+
+let removedGuestSnapshot=LiveContainerHostInventory(hostID:guestOld.hostID,state:"partial",apps:[],retainedInstallationIDs:[guestCopyNew.installationID!])
+let remainingGuests=LiveContainerInventory.reconcile(previous:[guestCopyOld,guestCopyNew],hosts:[removedGuestSnapshot],now:reminderNow)
+check(remainingGuests.count==1 && remainingGuests[0].installationID==guestCopyNew.installationID,"A removed guest is pruned even when another remaining guest could not be read")
+print("Deleted LiveContainer guests and partial file inventory regression: passed")
+
+let transferRoot=FileManager.default.temporaryDirectory.appendingPathComponent("ipa-transfer-"+UUID().uuidString)
+try FileManager.default.createDirectory(at:transferRoot,withIntermediateDirectories:true)
+defer {try? FileManager.default.removeItem(at:transferRoot)}
+let importOriginal=transferRoot.appendingPathComponent("original.ipa")
+try Data("ipa fixture".utf8).write(to:importOriginal)
+let transferCache=transferRoot.appendingPathComponent("handoff")
+let firstTransfer=try ImportedIPATransfer.prepare(importOriginal,in:transferCache,now:reminderNow)
+let transferredBytes=try Data(contentsOf:firstTransfer)
+check(firstTransfer != importOriginal && transferredBytes==Data("ipa fixture".utf8),"Share a separate readable IPA without handing a sandbox-only URL to another app")
+let secondTransfer=try ImportedIPATransfer.prepare(importOriginal,in:transferCache,now:reminderNow.addingTimeInterval(90000))
+check(FileManager.default.fileExists(atPath:importOriginal.path) && FileManager.default.fileExists(atPath:secondTransfer.path),"Handoff cleanup preserves the original and the current transfer")
+check(!FileManager.default.fileExists(atPath:firstTransfer.path),"Old handoff files expire without deleting a file the receiver may still be reading")
+print("IPA handoff file lifetime and cleanup regressions: passed")

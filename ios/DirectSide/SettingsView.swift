@@ -26,7 +26,7 @@ struct SettingsView:View {
                 NavigationLink {AppIDsView()} label:{
                     HStack {Label(L("App-Kennungen"),systemImage:"app.badge.checkmark");Spacer();if let limit=engine.appIDsLimit,let free=engine.appIDsAvailable {Text("\(max(0,limit-free)) / \(limit)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)}}
                 }
-                NavigationLink {LiveContainerSettings(connection:connection)} label:{SettingsRow(title:"LiveContainer",icon:"square.stack.3d.up",value:LiveContainerBridge.available ? "Installiert":"Optional",ok:LiveContainerBridge.available)}
+                NavigationLink {LiveContainerSettings(connection:connection)} label:{SettingsRow(title:"LiveContainer",icon:"square.stack.3d.up",value:engine.liveContainerInstalled ? "Installiert":"Optional",ok:engine.liveContainerInstalled)}
             }
             Section(L("Darstellung")) {
                 Picker(L("Sprache"),selection:$language) {Text(L("English")).tag("en");Text(L("Deutsch")).tag("de")}
@@ -103,9 +103,8 @@ struct LiveContainerSettings:View {
     @EnvironmentObject var engine:Engine
     @ObservedObject var connection:Connection
     @Environment(\.scenePhase) private var phase
-    @State private var installed=LiveContainerBridge.available
     private var knownApp:ManagedApp? {engine.managed.first{RenewalPackage.isLiveContainer($0.id)}}
-    private var present:Bool {installed || knownApp != nil || engine.deviceApps.contains{RenewalPackage.isLiveContainer($0.id)}}
+    private var present:Bool {engine.liveContainerInstalled}
     var body:some View {
         List {
             Section {
@@ -114,12 +113,12 @@ struct LiveContainerSettings:View {
             Section {
                 if let app=knownApp {SignatureLabel(expiresAt:app.expiresAt)}
                 else {Label(L(present ? "Installiert · Gültigkeit nicht geprüft":"Nicht installiert"),systemImage:present ? "questionmark.circle":"arrow.down.app").foregroundStyle(.secondary)}
-                Button(L(present ? "LiveContainer erneuern":"LiveContainer installieren")){Task{await engine.installLiveContainer(peer:connection.peer,port:connection.port);installed=LiveContainerBridge.available}}.disabled(engine.busy || !engine.canSign || !engine.pairingReady)
+                Button(L(present ? "LiveContainer erneuern":"LiveContainer installieren")){Task{await engine.installLiveContainer(peer:connection.peer,port:connection.port)}}.disabled(engine.busy || !engine.canSign || !engine.pairingReady)
                 if present {Button(L("Zertifikat übertragen")){engine.configureLiveContainer()}.disabled(engine.busy || !engine.canSign);Button(L("LiveContainer öffnen")){LiveContainerBridge.open()}}
             } header:{Text(L("Einrichten"))}
             if !engine.canSign {Section {NavigationLink {if engine.signingMode=="imported" {ImportedSigningSettings()}else{AppleAccountSettings()}} label:{Label(L("Signierung einrichten"),systemImage:"person.crop.circle.badge.checkmark")}}}
             if !engine.pairingReady {Section {NavigationLink {ConnectionSettings(connection:connection)} label:{Label(L("Verbindung einrichten"),systemImage:"network")}}}
             Section {Text(L("Erneuern funktioniert auch, wenn LiveContainer nicht mehr startet. Die vorhandene App wird neu signiert. LiveContainer nicht löschen."))}
-        }.navigationTitle(L("LiveContainer")).onChange(of:phase){_,value in if value == .active {installed=LiveContainerBridge.available}}.safeAreaInset(edge:.bottom){EngineProgress()}
+        }.navigationTitle(L("LiveContainer")).onChange(of:phase){_,value in if value == .active {engine.inspectConnection(peer:connection.peer,port:connection.port,force:true)}}.safeAreaInset(edge:.bottom){EngineProgress()}
     }
 }

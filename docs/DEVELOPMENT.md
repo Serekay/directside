@@ -4,7 +4,8 @@
 
 - Rust stable and Git.
 - Windows: Python 3.13 or later, Visual Studio C++ build tools or a compatible LLVM/MinGW toolchain, and 7-Zip.
-- iPhone builds: macOS, Xcode, XcodeGen, CMake, pkg-config and 7-Zip.
+- Standard iPhone builds: macOS, Xcode, XcodeGen, CMake, pkg-config and 7-Zip.
+- Advanced local Windows iPhone builds: an existing iPhoneOS SDK, LLVM, Docker with a prepared Swift/Darwin resource image, and a TCI-only ARM64 authentication library.
 
 Python dependency versions are pinned in `ui/requirements.txt`. Rust dependencies are locked in `Cargo.lock` and `vendor/mac-adi-rust/Cargo.lock`.
 
@@ -52,6 +53,16 @@ python3 scripts/verify-directside-ipa.py package/DirectSide.ipa
 ```
 
 The result is unsigned. Install and sign it with your own Apple account through the Windows app. Required third-party notices are in [THIRD_PARTY.md](../THIRD_PARTY.md).
+
+### Local Windows cross-build
+
+`scripts/build-ios-local.py` compiles the Swift app and Rust signing core locally. It uses an existing unsigned DirectSide IPA for **unchanged resources only**, plus a separately prepared TCI-only `libdirectside_mac_adi.a`. Build both Rust libraries with the same compiler version. The Docker image must provide Swift and its Darwin resource overlay at `/opt/directside-swift`; the SDK is mounted read-only at `/sdk`.
+
+```powershell
+python scripts/build-ios-local.py --sdk path/to/iPhoneOS.sdk --tools path/to/llvm/bin --auth-library path/to/libdirectside_mac_adi.a --base-ipa path/to/DirectSide.ipa --swift-image your-local-swift-image
+```
+
+This path does not start GitHub Actions. Its temporary container is removed when compilation finishes. Rebuild the base resources when icons or other compiled assets change.
 
 ## Tests
 

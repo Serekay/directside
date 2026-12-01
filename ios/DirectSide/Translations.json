@@ -653,5 +653,7 @@
   "Installiert: %@": "Installed: %@",
   "Zuletzt gelesen: %@": "Last read: %@",
   "Version unbekannt": "Version unknown",
-  "Versionsprüfung derzeit nicht verfügbar.": "Version check is currently unavailable."
+  "Versionsprüfung derzeit nicht verfügbar.": "Version check is currently unavailable.",
+  "Installieren in": "Install in",
+  "Zertifikat übergeben. Einrichtung in LiveContainer bestätigen.": "Certificate handed over. Confirm setup in LiveContainer."
 }

@@ -31,7 +31,7 @@ enum LiveContainerBridge {
         return true
     }
     static func configure(engine:Engine) {
-        guard available else {engine.error="LiveContainer zuerst in den Einstellungen installieren.";return}
+        guard engine.liveContainerInstalled else {engine.error="LiveContainer zuerst in den Einstellungen installieren.";return}
         var request=query;request[kSecReturnData as String]=true
         var result:CFTypeRef?
         guard SecItemCopyMatching(request as CFDictionary,&result)==errSecSuccess,let data=result as? Data,let archive=try? JSONDecoder().decode(CertificateArchive.self,from:data) else {engine.error="Zertifikat unter Einstellungen → LiveContainer erneut übertragen.";return}
@@ -39,14 +39,14 @@ enum LiveContainerBridge {
         url.queryItems=[URLQueryItem(name:"cert",value:Data(archive.certificate).base64EncodedString()),URLQueryItem(name:"password",value:archive.password)]
         guard let destination=url.url else {return}
         UIApplication.shared.open(destination,options:[:]) {opened in Task{@MainActor in
-            if opened {engine.message="Zertifikat übertragen. LiveContainer verwendet jetzt JIT-less."}
+            if opened {engine.liveContainerHandoffSucceeded=true;engine.message="Zertifikat übergeben. Einrichtung in LiveContainer bestätigen."}
             else {engine.error="LiveContainer konnte nicht geöffnet werden."}
         }}
     }
     static var available:Bool {URL(string:"livecontainer://").map{UIApplication.shared.canOpenURL($0)} ?? false}
     static func open() {if let url=URL(string:"livecontainer://") {UIApplication.shared.open(url)}}
     @MainActor static func importApp(_ app:CatalogApp,source:SourceCatalog?=nil,engine:Engine) {
-        guard available else {engine.error="LiveContainer ist noch nicht installiert. Du kannst die offizielle Standalone-IPA über DirectSide installieren. DirectSide und LiveContainer benötigen zusammen zwei der drei Plätze.";return}
+        guard engine.liveContainerInstalled else {engine.error="LiveContainer ist noch nicht installiert. Du kannst die offizielle Standalone-IPA über DirectSide installieren. DirectSide und LiveContainer benötigen zusammen zwei der drei Plätze.";return}
         guard let latest=app.latest,(try? SourceURL.parse(latest.downloadURL.absoluteString)) != nil else {engine.error="Keine geeignete IPA-Adresse vorhanden.";return}
         var url=URLComponents();url.scheme="livecontainer";url.host="install";url.queryItems=[URLQueryItem(name:"url",value:latest.downloadURL.absoluteString)]
         guard let destination=url.url else {return}

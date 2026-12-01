@@ -6,7 +6,7 @@ struct OnboardingView:View {
     let finish:()->Void
     @AppStorage("onboardingStep") private var step=0
     @Environment(\.scenePhase) private var phase
-    @State private var liveContainerInstalled=LiveContainerBridge.available
+    private var liveContainerInstalled:Bool {engine.liveContainerInstalled}
     var body:some View {
         NavigationStack {
             ScrollView {
@@ -26,7 +26,8 @@ struct OnboardingView:View {
                 ToolbarItem(placement:.topBarLeading) {if step>0 {Button(L("Zurück")){withAnimation{step-=1}}}}
                 ToolbarItem(placement:.topBarTrailing) {Button(L("Überspringen")){finish()}.disabled(engine.showsProgress)}
             }
-            .onChange(of:phase){_,value in if value == .active {liveContainerInstalled=LiveContainerBridge.available}}
+            .onChange(of:phase){_,value in if value == .active {engine.inspectConnection(peer:connection.peer,port:connection.port,force:true)}}
+            .onChange(of:engine.liveContainerHandoffSucceeded){_,success in if success && step==2 {finish()}}
         }.tint(Style.accent)
     }
     private var hero:some View {
@@ -80,7 +81,7 @@ struct OnboardingView:View {
                     Button(L("Später einrichten")){finish()}.disabled(engine.showsProgress)
                 }
                 else {
-                    Button(L(engine.preparingAccount ? "Vorbereiten …":"LiveContainer installieren")){Task{await engine.installLiveContainer(peer:connection.peer,port:connection.port);liveContainerInstalled=LiveContainerBridge.available}}
+                    Button(L(engine.preparingAccount ? "Vorbereiten …":"LiveContainer installieren")){Task{await engine.installLiveContainer(peer:connection.peer,port:connection.port)}}
                         .buttonStyle(.borderedProminent).controlSize(.large).disabled(engine.busy || !engine.canSign || !engine.pairingReady || !connection.vpnReachable)
                     Button(L("Ohne LiveContainer fortfahren")){finish()}.disabled(engine.showsProgress)
                 }

@@ -276,3 +276,43 @@ enum SignatureStatus {
         return days<=1 ? "critical":days<=3 ? "warning":"ok"
     }
 }
+
+/// Apply only complete, successful native-app snapshots; failed reads never call this.
+enum InstalledAppInventory {
+    static func device(for app:ManagedApp,in apps:[DeviceApp])->DeviceApp? {
+        if let id=app.installedBundleID,let exact=apps.first(where:{$0.id==id}) {return exact}
+        let matches=apps.filter{CatalogUpdates.matchesInstalledID($0.id,bundle:app.id)}
+        return matches.count==1 ? matches.first:nil
+    }
+    static func reconcile(_ managed:[ManagedApp],with apps:[DeviceApp])->[ManagedApp] {
+        managed.compactMap {saved in
+            if saved.id=="com.directside.app" {return saved}
+            guard let actual=device(for:saved,in:apps) else {return nil}
+            var updated=saved;updated.installedBundleID=actual.id
+            updated.version=actual.version ?? saved.version;updated.buildVersion=actual.buildVersion ?? saved.buildVersion
+            return updated
+        }
+    }
+    static func hasLiveContainer(apps:[DeviceApp],managed:[ManagedApp],verified:Bool,urlAvailable:Bool)->Bool {
+        if verified {return apps.contains{RenewalPackage.isLiveContainer($0.id)}}
+        return urlAvailable || apps.contains{RenewalPackage.isLiveContainer($0.id)} || managed.contains{RenewalPackage.isLiveContainer($0.id)}
+    }
+}
+
+/// Keep a separate handoff copy: the receiving app may read it after the share
+/// controller reports completion. Never remove the selected original here.
+enum ImportedIPATransfer {
+    static func prepare(_ original:URL,in directory:URL,now:Date=Date()) throws->URL {
+        guard original.pathExtension.lowercased()=="ipa" else {throw DirectSideError.message("Bitte eine IPA-Datei auswählen.")}
+        let fm=FileManager.default
+        try fm.createDirectory(at:directory,withIntermediateDirectories:true)
+        for file in try fm.contentsOfDirectory(at:directory,includingPropertiesForKeys:[.contentModificationDateKey,.isRegularFileKey,.isSymbolicLinkKey]) where file.pathExtension.lowercased()=="ipa" {
+            let values=try file.resourceValues(forKeys:[.contentModificationDateKey,.isRegularFileKey,.isSymbolicLinkKey])
+            if values.isRegularFile==true,values.isSymbolicLink != true,let date=values.contentModificationDate,now.timeIntervalSince(date)>86400 {try? fm.removeItem(at:file)}
+        }
+        let file=directory.appendingPathComponent(UUID().uuidString+".ipa")
+        try fm.copyItem(at:original,to:file)
+        try fm.setAttributes([.modificationDate:now],ofItemAtPath:file.path)
+        return file
+    }
+}
